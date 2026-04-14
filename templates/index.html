@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Voice Fatigue AI</title>
+
+    <style>
+        body {
+            background: linear-gradient(135deg, #0f172a, #1e293b);
+            color: white;
+            text-align: center;
+            font-family: Arial;
+            padding-top: 50px;
+        }
+
+        .card {
+            background: #111827;
+            padding: 30px;
+            border-radius: 15px;
+            width: 420px;
+            margin: auto;
+            box-shadow: 0 0 25px rgba(0,0,0,0.5);
+        }
+
+        button {
+            margin: 8px;
+            padding: 10px 18px;
+            border-radius: 8px;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .record { background: #ef4444; color: white; }
+        .analyze { background: #22c55e; color: white; }
+
+        #loader {
+            display: none;
+            margin-top: 20px;
+        }
+
+        .spinner {
+            border: 4px solid #444;
+            border-top: 4px solid #22c55e;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: auto;
+        }
+
+        @keyframes spin {
+            100% { transform: rotate(360deg); }
+        }
+
+        #alertBox {
+            margin-top: 20px;
+            padding: 12px;
+            border-radius: 10px;
+            font-weight: bold;
+            display: none;
+        }
+
+        .high { background: #dc2626; }
+        .moderate { background: #f59e0b; }
+        .normal { background: #16a34a; }
+    </style>
+</head>
+
+<body>
+
+<div class="card">
+
+<h1>🎤 Voice Fatigue AI</h1>
+
+<input type="file" id="audioFile"><br>
+
+<button class="record" onclick="startRecording()">🎙 Record</button>
+<button class="analyze" onclick="upload()">Analyze</button>
+
+<div id="loader">
+    <div class="spinner"></div>
+    <p>Analyzing...</p>
+</div>
+
+<h2 id="result"></h2>
+<p id="text"></p>
+
+<div id="alertBox"></div>
+
+</div>
+
+<script>
+let mediaRecorder;
+let audioChunks = [];
+
+// 🎙 RECORD AUDIO
+function startRecording() {
+    navigator.mediaDevices.getUserMedia({ audio: true })
+    .then(stream => {
+
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+
+        mediaRecorder.ondataavailable = e => {
+            audioChunks.push(e.data);
+        };
+
+        mediaRecorder.onstop = () => {
+            let blob = new Blob(audioChunks, { type: 'audio/webm' }); // ✅ FIXED
+            let file = new File([blob], "recording.webm");
+
+            sendAudio(file);
+        };
+
+        mediaRecorder.start();
+
+        alert("Recording for 5 seconds...");
+
+        setTimeout(() => {
+            mediaRecorder.stop();
+        }, 5000);
+    });
+}
+
+// 📂 UPLOAD AUDIO
+function upload() {
+    let file = document.getElementById("audioFile").files[0];
+
+    if (!file) {
+        alert("Please select a file");
+        return;
+    }
+
+    sendAudio(file);
+}
+
+// 🚀 COMMON FUNCTION
+function sendAudio(file) {
+
+    document.getElementById("loader").style.display = "block";
+    document.getElementById("alertBox").style.display = "none";
+
+    let formData = new FormData();
+    formData.append("audio", file);
+
+    fetch("/predict", {
+        method: "POST",
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+
+        document.getElementById("loader").style.display = "none";
+
+        document.getElementById("result").innerHTML =
+            "Fatigue Score: " + data.score + " (" + data.alert + ")";
+
+        document.getElementById("text").innerHTML =
+            "Transcript: " + data.text;
+
+        let alertBox = document.getElementById("alertBox");
+        alertBox.style.display = "block";
+
+        if (data.alert.includes("High")) {
+            alertBox.className = "high";
+            alertBox.innerHTML = "🚨 High Fatigue Detected!";
+        } 
+        else if (data.alert.includes("Moderate")) {
+            alertBox.className = "moderate";
+            alertBox.innerHTML = "⚠️ Moderate Fatigue";
+        } 
+        else {
+            alertBox.className = "normal";
+            alertBox.innerHTML = "✅ Normal";
+        }
+
+    })
+    .catch(err => {
+        console.error(err);
+        alert("Error connecting to backend");
+    });
+}
+</script>
+
+</body>
+</html>
